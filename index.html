@@ -1,0 +1,941 @@
+<!DOCTYPE html>
+<html lang="my">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>TRX Data Collector (15 Days)</title>
+  <style>
+    :root {
+      --bg: #0f1419;
+      --card: #1a2332;
+      --border: #2d3a4f;
+      --accent: #3b82f6;
+      --accent2: #22c55e;
+      --danger: #ef4444;
+      --text: #e7ecf3;
+      --muted: #94a3b8;
+      --warn: #f59e0b;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: "Segoe UI", system-ui, -apple-system, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      min-height: 100vh;
+      line-height: 1.5;
+    }
+    .hidden { display: none !important; }
+    .page { min-height: 100vh; display: flex; flex-direction: column; }
+
+    /* Login */
+    #loginPage {
+      align-items: center;
+      justify-content: center;
+      padding: 24px;
+      background: radial-gradient(ellipse at top, #1e293b 0%, var(--bg) 60%);
+    }
+    .login-card {
+      width: 100%;
+      max-width: 400px;
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 32px 28px;
+      box-shadow: 0 20px 50px rgba(0,0,0,.4);
+    }
+    .login-card h1 {
+      font-size: 1.4rem;
+      margin-bottom: 6px;
+      text-align: center;
+    }
+    .login-card .sub {
+      text-align: center;
+      color: var(--muted);
+      font-size: .9rem;
+      margin-bottom: 24px;
+    }
+    label {
+      display: block;
+      font-size: .85rem;
+      color: var(--muted);
+      margin-bottom: 6px;
+    }
+    input[type="text"],
+    input[type="password"],
+    input[type="number"] {
+      width: 100%;
+      padding: 12px 14px;
+      border-radius: 10px;
+      border: 1px solid var(--border);
+      background: #0d1219;
+      color: var(--text);
+      font-size: 1rem;
+      margin-bottom: 16px;
+      outline: none;
+      transition: border-color .15s;
+    }
+    input:focus { border-color: var(--accent); }
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      padding: 12px 18px;
+      border: none;
+      border-radius: 10px;
+      font-size: .95rem;
+      font-weight: 600;
+      cursor: pointer;
+      transition: opacity .15s, transform .1s;
+    }
+    .btn:active { transform: scale(.98); }
+    .btn:disabled { opacity: .5; cursor: not-allowed; }
+    .btn-primary { background: var(--accent); color: #fff; width: 100%; }
+    .btn-primary:hover:not(:disabled) { opacity: .9; }
+    .btn-success { background: var(--accent2); color: #0a0f14; }
+    .btn-danger { background: var(--danger); color: #fff; }
+    .btn-ghost {
+      background: transparent;
+      color: var(--muted);
+      border: 1px solid var(--border);
+    }
+    .btn-sm { padding: 8px 12px; font-size: .85rem; }
+    .login-status {
+      margin-top: 14px;
+      text-align: center;
+      font-size: .9rem;
+      min-height: 1.4em;
+    }
+    .login-status.ok { color: var(--accent2); }
+    .login-status.err { color: var(--danger); }
+    .remember-row {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      margin-bottom: 18px;
+      font-size: .9rem;
+      color: var(--muted);
+    }
+    .remember-row input { width: auto; margin: 0; }
+
+    /* Main app */
+    #appPage { padding-bottom: 40px; }
+    header.app-header {
+      background: var(--card);
+      border-bottom: 1px solid var(--border);
+      padding: 14px 20px;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 12px;
+      position: sticky;
+      top: 0;
+      z-index: 50;
+    }
+    header .brand { font-weight: 700; font-size: 1.05rem; }
+    header .meta { color: var(--muted); font-size: .85rem; margin-left: auto; }
+    .toolbar {
+      padding: 16px 20px;
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+      align-items: center;
+      background: #121820;
+      border-bottom: 1px solid var(--border);
+    }
+    .stat-bar {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 16px;
+      padding: 14px 20px;
+      font-size: .9rem;
+      color: var(--muted);
+    }
+    .stat-bar strong { color: var(--text); }
+    .panel {
+      margin: 0 20px 20px;
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      overflow: hidden;
+    }
+    .panel-head {
+      padding: 12px 16px;
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+      align-items: center;
+      justify-content: space-between;
+    }
+    .panel-head h2 { font-size: 1rem; }
+    .table-wrap { overflow-x: auto; max-height: 70vh; }
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: .82rem;
+    }
+    th, td {
+      padding: 6px 8px;
+      text-align: left;
+      border-bottom: 1px solid var(--border);
+      white-space: nowrap;
+    }
+    th {
+      background: #141c28;
+      color: var(--muted);
+      font-weight: 600;
+      position: sticky;
+      top: 0;
+      z-index: 1;
+    }
+    tr:hover td { background: rgba(59,130,246,.06); }
+    .hash5 {
+      font-family: ui-monospace, "Cascadia Code", Consolas, monospace;
+      color: var(--warn);
+      font-weight: 700;
+      letter-spacing: .05em;
+    }
+    .num-big { color: #f59e0b; font-weight: 700; }
+    .num-small { color: #60a5fa; font-weight: 700; }
+    .result-cell {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+    .result-circle {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      width: 24px;
+      height: 24px;
+      border-radius: 50%;
+      font-weight: 700;
+      font-size: .85rem;
+      color: #fff;
+      flex-shrink: 0;
+    }
+    .result-circle.green { background: #22c55e; }
+    .result-circle.red { background: #ef4444; }
+    .result-circle.violet { background: #8b5cf6; }
+    .bs-label {
+      font-weight: 700;
+      font-size: .95rem;
+      min-width: 1.2em;
+    }
+    .bs-label.B { color: #f59e0b; }
+    .bs-label.S { color: #60a5fa; }
+    .badge {
+      display: inline-block;
+      padding: 2px 8px;
+      border-radius: 999px;
+      font-size: .75rem;
+      font-weight: 600;
+    }
+    .badge-red { background: #7f1d1d; color: #fecaca; }
+    .badge-green { background: #14532d; color: #bbf7d0; }
+    .badge-violet { background: #4c1d95; color: #ddd6fe; }
+    .log-box {
+      margin: 0 20px;
+      padding: 12px 14px;
+      background: #0d1219;
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      font-family: ui-monospace, monospace;
+      font-size: .8rem;
+      color: var(--muted);
+      max-height: 160px;
+      overflow-y: auto;
+      white-space: pre-wrap;
+    }
+    .progress {
+      height: 4px;
+      background: var(--border);
+      border-radius: 2px;
+      overflow: hidden;
+      margin: 0 20px 12px;
+    }
+    .progress > div {
+      height: 100%;
+      background: var(--accent);
+      width: 0%;
+      transition: width .2s;
+    }
+    .filter-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      align-items: center;
+      padding: 0 16px 12px;
+    }
+    .filter-row input {
+      width: 140px;
+      margin: 0;
+      padding: 8px 10px;
+      font-size: .85rem;
+    }
+    footer {
+      text-align: center;
+      padding: 20px;
+      color: var(--muted);
+      font-size: .8rem;
+    }
+  </style>
+</head>
+<body>
+  <!-- ========== LOGIN PAGE ========== -->
+  <div id="loginPage" class="page">
+    <div class="login-card">
+      <h1>🔐 TRX Data Login</h1>
+      <p class="sub">6lottery API · ကိုယ်ပိုင်အကောင့်ဖြင့် ဝင်ပါ</p>
+      <form id="loginForm">
+        <label for="username">Username / Phone</label>
+        <input type="text" id="username" autocomplete="username" required placeholder="e.g. 959..." />
+
+        <label for="password">Password</label>
+        <input type="password" id="password" autocomplete="current-password" required placeholder="••••••••" />
+
+        <div class="remember-row">
+          <input type="checkbox" id="remember" checked />
+          <label for="remember" style="margin:0">Login အောင်မြင်ရင် Local Storage မှာ သိမ်းမည် (auto login)</label>
+        </div>
+
+        <button type="submit" class="btn btn-primary" id="loginBtn">Login</button>
+      </form>
+      <div class="login-status" id="loginStatus"></div>
+    </div>
+  </div>
+
+  <!-- ========== MAIN APP ========== -->
+  <div id="appPage" class="page hidden">
+    <header class="app-header">
+      <div class="brand">📡 TRX Data Collector</div>
+      <div class="meta" id="headerMeta">—</div>
+      <button class="btn btn-ghost btn-sm" id="logoutBtn">Logout</button>
+    </header>
+
+    <div class="toolbar">
+      <button class="btn btn-success btn-sm" id="fetchOnceBtn">⚡ Fetch Latest (1 page)</button>
+      <button class="btn btn-primary btn-sm" id="fetchArchiveBtn">📥 Fetch Archive (15 days)</button>
+      <button class="btn btn-ghost btn-sm" id="stopBtn" disabled>⏹ Stop</button>
+      <button class="btn btn-ghost btn-sm" id="clearBtn">🗑 Clear Local Data</button>
+      <button class="btn btn-ghost btn-sm" id="exportBtn">💾 Export JSON</button>
+    </div>
+
+    <div class="progress"><div id="progressBar"></div></div>
+
+    <div class="stat-bar">
+      <span>📦 Total: <strong id="statTotal">0</strong></span>
+      <span>📅 Days: <strong id="statDays">0</strong></span>
+      <span>🔼 Newest: <strong id="statNewest">—</strong></span>
+      <span>🔽 Oldest: <strong id="statOldest">—</strong></span>
+      <span>🔐 Token: <strong id="statToken">—</strong></span>
+    </div>
+
+    <div class="log-box" id="logBox">Ready.</div>
+
+    <div class="panel" style="margin-top:16px">
+      <div class="panel-head">
+        <h2>📋 Data Records</h2>
+        <span style="color:var(--muted);font-size:.85rem">Hash = blockID last 5 · Circle: odd green / even red</span>
+      </div>
+      <div class="filter-row">
+        <input type="text" id="filterIssue" placeholder="Filter issue…" />
+        <input type="text" id="filterHash" placeholder="Filter hash5…" />
+        <button class="btn btn-ghost btn-sm" id="filterApply">Filter</button>
+        <button class="btn btn-ghost btn-sm" id="filterClear">Clear</button>
+        <span style="color:var(--muted);font-size:.85rem" id="filterInfo"></span>
+      </div>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Issue</th>
+              <th>Result</th>
+              <th>Hash (last 5)</th>
+              <th>Time</th>
+            </tr>
+          </thead>
+          <tbody id="dataBody"></tbody>
+        </table>
+      </div>
+    </div>
+
+    <footer>Data stored in browser localStorage · Same logic as aa.js · TYPE_ID=13 (TRX)</footer>
+  </div>
+
+  <script>
+    /* ========== Config (from aa.js) ========== */
+    const API_BASE = "https://api.bigwinqaz.com/api/webapi/";
+    const LOGIN_URL = API_BASE + "Login";
+    const HISTORY_URL = API_BASE + "GetTRXNoaverageEmerdList";
+    const AR_ORIGIN = "https://www.bigwinqaz.com";
+    const TYPE_ID = 13;
+    const LANGUAGE = 7;
+    const PERIODS_PER_DAY = 1440;
+    const TARGET_DAYS = 15;
+    const TARGET_COUNT = PERIODS_PER_DAY * TARGET_DAYS;
+    const PAGE_SIZE = 100;
+    const MAX_PAGES = 250;
+
+    const LS_CREDS = "trx_login_creds";
+    const LS_TOKEN = "trx_auth_token";
+    const LS_DATA = "trx_results_cache";
+
+    /* ========== Pure JS MD5 (for signature) ========== */
+    function md5(string) {
+      function cmn(q, a, b, x, s, t) {
+        a = add32(add32(a, q), add32(x, t));
+        return add32((a << s) | (a >>> (32 - s)), b);
+      }
+      function ff(a, b, c, d, x, s, t) { return cmn((b & c) | (~b & d), a, b, x, s, t); }
+      function gg(a, b, c, d, x, s, t) { return cmn((b & d) | (c & ~d), a, b, x, s, t); }
+      function hh(a, b, c, d, x, s, t) { return cmn(b ^ c ^ d, a, b, x, s, t); }
+      function ii(a, b, c, d, x, s, t) { return cmn(c ^ (b | ~d), a, b, x, s, t); }
+      function md5cycle(x, k) {
+        let a = x[0], b = x[1], c = x[2], d = x[3];
+        a = ff(a, b, c, d, k[0], 7, -680876936); d = ff(d, a, b, c, k[1], 12, -389564586);
+        c = ff(c, d, a, b, k[2], 17, 606105819); b = ff(b, c, d, a, k[3], 22, -1044525330);
+        a = ff(a, b, c, d, k[4], 7, -176418897); d = ff(d, a, b, c, k[5], 12, 1200080426);
+        c = ff(c, d, a, b, k[6], 17, -1473231341); b = ff(b, c, d, a, k[7], 22, -45705983);
+        a = ff(a, b, c, d, k[8], 7, 1770035416); d = ff(d, a, b, c, k[9], 12, -1958414417);
+        c = ff(c, d, a, b, k[10], 17, -42063); b = ff(b, c, d, a, k[11], 22, -1990404162);
+        a = ff(a, b, c, d, k[12], 7, 1804603682); d = ff(d, a, b, c, k[13], 12, -40341101);
+        c = ff(c, d, a, b, k[14], 17, -1502002290); b = ff(b, c, d, a, k[15], 22, 1236535329);
+        a = gg(a, b, c, d, k[1], 5, -165796510); d = gg(d, a, b, c, k[6], 9, -1069501632);
+        c = gg(c, d, a, b, k[11], 14, 643717713); b = gg(b, c, d, a, k[0], 20, -373897302);
+        a = gg(a, b, c, d, k[5], 5, -701558691); d = gg(d, a, b, c, k[10], 9, 38016083);
+        c = gg(c, d, a, b, k[15], 14, -660478335); b = gg(b, c, d, a, k[4], 20, -405537848);
+        a = gg(a, b, c, d, k[9], 5, 568446438); d = gg(d, a, b, c, k[14], 9, -1019803690);
+        c = gg(c, d, a, b, k[3], 14, -187363961); b = gg(b, c, d, a, k[8], 20, 1163531501);
+        a = gg(a, b, c, d, k[13], 5, -1444681467); d = gg(d, a, b, c, k[2], 9, -51403784);
+        c = gg(c, d, a, b, k[7], 14, 1735328473); b = gg(b, c, d, a, k[12], 20, -1926607734);
+        a = hh(a, b, c, d, k[5], 4, -378558); d = hh(d, a, b, c, k[8], 11, -2022574463);
+        c = hh(c, d, a, b, k[11], 16, 1839030562); b = hh(b, c, d, a, k[14], 23, -35309556);
+        a = hh(a, b, c, d, k[1], 4, -1530992060); d = hh(d, a, b, c, k[4], 11, 1272893353);
+        c = hh(c, d, a, b, k[7], 16, -155497632); b = hh(b, c, d, a, k[10], 23, -1094730640);
+        a = hh(a, b, c, d, k[13], 4, 681279174); d = hh(d, a, b, c, k[0], 11, -358537222);
+        c = hh(c, d, a, b, k[3], 16, -722521979); b = hh(b, c, d, a, k[6], 23, 76029189);
+        a = hh(a, b, c, d, k[9], 4, -640364487); d = hh(d, a, b, c, k[12], 11, -421815835);
+        c = hh(c, d, a, b, k[15], 16, 530742520); b = hh(b, c, d, a, k[2], 23, -995338651);
+        a = ii(a, b, c, d, k[0], 6, -198630844); d = ii(d, a, b, c, k[7], 10, 1126891415);
+        c = ii(c, d, a, b, k[14], 15, -1416354905); b = ii(b, c, d, a, k[5], 21, -57434055);
+        a = ii(a, b, c, d, k[12], 6, 1700485571); d = ii(d, a, b, c, k[3], 10, -1894986606);
+        c = ii(c, d, a, b, k[10], 15, -1051523); b = ii(b, c, d, a, k[1], 21, -2054922799);
+        a = ii(a, b, c, d, k[8], 6, 1873313359); d = ii(d, a, b, c, k[15], 10, -30611744);
+        c = ii(c, d, a, b, k[6], 15, -1560198380); b = ii(b, c, d, a, k[13], 21, 1309151649);
+        a = ii(a, b, c, d, k[4], 6, -145523070); d = ii(d, a, b, c, k[11], 10, -1120210379);
+        c = ii(c, d, a, b, k[2], 15, 718787259); b = ii(b, c, d, a, k[9], 21, -343485551);
+        x[0] = add32(a, x[0]); x[1] = add32(b, x[1]); x[2] = add32(c, x[2]); x[3] = add32(d, x[3]);
+      }
+      function md5blk(s) {
+        const md5blks = [];
+        for (let i = 0; i < 64; i += 4) {
+          md5blks[i >> 2] =
+            s.charCodeAt(i) + (s.charCodeAt(i + 1) << 8) +
+            (s.charCodeAt(i + 2) << 16) + (s.charCodeAt(i + 3) << 24);
+        }
+        return md5blks;
+      }
+      function md51(s) {
+        const n = s.length;
+        const state = [1732584193, -271733879, -1732584194, 271733878];
+        let i;
+        for (i = 64; i <= n; i += 64) md5cycle(state, md5blk(s.substring(i - 64, i)));
+        s = s.substring(i - 64);
+        const tail = new Array(16).fill(0);
+        for (i = 0; i < s.length; i++) tail[i >> 2] |= s.charCodeAt(i) << ((i % 4) << 3);
+        tail[i >> 2] |= 0x80 << ((i % 4) << 3);
+        if (i > 55) { md5cycle(state, tail); for (let j = 0; j < 16; j++) tail[j] = 0; }
+        tail[14] = n * 8;
+        md5cycle(state, tail);
+        return state;
+      }
+      function rhex(n) {
+        const hex_chr = "0123456789abcdef".split("");
+        let s = "";
+        for (let j = 0; j < 4; j++) s += hex_chr[(n >> (j * 8 + 4)) & 0x0f] + hex_chr[(n >> (j * 8)) & 0x0f];
+        return s;
+      }
+      function add32(a, b) { return (a + b) & 0xffffffff; }
+      return md51(string).map(rhex).join("").toUpperCase();
+    }
+
+    function signMd5(params) {
+      const copy = { ...params };
+      delete copy.signature;
+      delete copy.timestamp;
+      Object.keys(copy).forEach((k) => {
+        if (copy[k] === "" || copy[k] === null || copy[k] === undefined) delete copy[k];
+      });
+      const sorted = {};
+      Object.keys(copy).sort().forEach((k) => (sorted[k] = copy[k]));
+      return md5(JSON.stringify(sorted));
+    }
+
+    function randomHex(len = 32) {
+      const arr = new Uint8Array(len / 2);
+      crypto.getRandomValues(arr);
+      return Array.from(arr, (b) => b.toString(16).padStart(2, "0")).join("");
+    }
+
+    function apiHeaders(extra = {}) {
+      return {
+        "Content-Type": "application/json;charset=UTF-8",
+        Accept: "application/json, text/plain, */*",
+        "User-Agent": "Mozilla/5.0 (Linux; Android 10) AppleWebKit/537.36 Chrome/120.0.0.0 Mobile Safari/537.36",
+        "X-App-Type": "H5",
+        "Ar-Origin": AR_ORIGIN,
+        Origin: AR_ORIGIN,
+        Referer: AR_ORIGIN + "/",
+        ...extra,
+      };
+    }
+
+    /* ========== State ========== */
+    let authToken = "";
+    let authTokenExp = 0;
+    let loginDone = false;
+    let cached = []; // array of records
+    let stopFetch = false;
+    let fetchRunning = false;
+
+    /* ========== Helpers ========== */
+    function log(msg) {
+      const el = document.getElementById("logBox");
+      const t = new Date().toLocaleTimeString();
+      el.textContent = `[${t}] ${msg}\n` + el.textContent;
+    }
+
+    function isValidPeriod(issueNumber) {
+      const str = String(issueNumber);
+      if (str.length <= 4) return false;
+      const lastFour = parseInt(str.slice(-4), 10);
+      return lastFour >= 1 && lastFour <= PERIODS_PER_DAY;
+    }
+
+    function getPeriodShortKey(issueNumber) {
+      const str = String(issueNumber);
+      return str.length >= 4 ? str.slice(-4) : str;
+    }
+
+    function getDayKey(issueNumber) {
+      const str = String(issueNumber);
+      return str.length > 4 ? str.slice(0, -4) : "default";
+    }
+
+    function hashLast5(blockID) {
+      if (!blockID) return "—";
+      const s = String(blockID);
+      return s.slice(-5);
+    }
+
+    function formatItem(raw) {
+      return {
+        issueNumber: String(raw.issueNumber || raw.issue || ""),
+        number: raw.number !== undefined ? String(raw.number) : String(raw.result ?? ""),
+        colour: raw.colour || "",
+        premium: raw.premium != null ? String(raw.premium) : "",
+        blockID: raw.blockID || raw.blockId || "",
+        blockNumber: raw.blockNumber != null ? raw.blockNumber : "",
+        blockTime: raw.blockTime || raw.time || "",
+      };
+    }
+
+    function saveData() {
+      try {
+        localStorage.setItem(LS_DATA, JSON.stringify(cached));
+      } catch (e) {
+        log("⚠️ localStorage save failed (quota?): " + e.message);
+      }
+    }
+
+    function loadData() {
+      try {
+        const raw = localStorage.getItem(LS_DATA);
+        if (raw) {
+          const arr = JSON.parse(raw);
+          if (Array.isArray(arr)) {
+            const map = new Map();
+            for (const r of arr) {
+              if (r && r.issueNumber) map.set(String(r.issueNumber), r);
+            }
+            cached = Array.from(map.values()).sort((a, b) =>
+              String(b.issueNumber).localeCompare(String(a.issueNumber))
+            );
+          }
+        }
+      } catch (e) {}
+    }
+
+    function updateStats() {
+      document.getElementById("statTotal").textContent = cached.length;
+      const days = new Set(cached.map((r) => getDayKey(r.issueNumber)));
+      document.getElementById("statDays").textContent = days.size;
+      document.getElementById("statNewest").textContent =
+        cached.length ? cached[0].issueNumber : "—";
+      document.getElementById("statOldest").textContent =
+        cached.length ? cached[cached.length - 1].issueNumber : "—";
+      const expStr = authTokenExp
+        ? new Date(authTokenExp * 1000).toLocaleString()
+        : "N/A";
+      document.getElementById("statToken").textContent = loginDone ? "OK · exp " + expStr : "—";
+      document.getElementById("headerMeta").textContent =
+        (loginDone ? "✅ Logged in" : "❌") + " · " + cached.length + " records";
+    }
+
+    function renderTable(filterIssue = "", filterHash = "") {
+      const tbody = document.getElementById("dataBody");
+      let list = cached;
+      const fi = filterIssue.trim().toLowerCase();
+      const fh = filterHash.trim().toLowerCase();
+      if (fi || fh) {
+        list = cached.filter((r) => {
+          if (fi && !String(r.issueNumber).toLowerCase().includes(fi)) return false;
+          if (fh && !hashLast5(r.blockID).toLowerCase().includes(fh)) return false;
+          return true;
+        });
+      }
+      document.getElementById("filterInfo").textContent =
+        list.length === cached.length
+          ? `Showing all ${list.length}`
+          : `Showing ${list.length} / ${cached.length}`;
+
+      // Limit DOM size: show newest 500 only for speed
+      const SHOW = 500;
+      const slice = list.slice(0, SHOW);
+      const rows = slice.map((r, i) => {
+        const num = parseInt(r.number, 10);
+        const isBig = !isNaN(num) && num >= 5;
+        const bs = isNaN(num) ? "?" : isBig ? "B" : "S";
+        // Prefer API colour if present; else odd=green, even=red, 0/5=violet
+        let circleClass = "green";
+        const apiColour = String(r.colour || "").toLowerCase();
+        if (apiColour.includes("red") || apiColour === "r") {
+          circleClass = "red";
+        } else if (apiColour.includes("violet") || apiColour.includes("purple") || apiColour === "v") {
+          circleClass = "violet";
+        } else if (apiColour.includes("green") || apiColour === "g") {
+          circleClass = "green";
+        } else if (!isNaN(num)) {
+          if (num === 0 || num === 5) circleClass = "violet";
+          else if (num % 2 === 0) circleClass = "red";
+          else circleClass = "green";
+        }
+        // Shorten year 2026 -> 26 in time display
+        let timeStr = r.blockTime || "—";
+        if (timeStr !== "—") {
+          timeStr = String(timeStr).replace(/\b20(\d{2})\b/g, "$1");
+        }
+        return `<tr>
+          <td><code>${r.issueNumber}</code></td>
+          <td>
+            <div class="result-cell">
+              <span class="result-circle ${circleClass}">${isNaN(num) ? "?" : num}</span>
+              <span class="bs-label ${bs}">${bs}</span>
+            </div>
+          </td>
+          <td class="hash5">${hashLast5(r.blockID)}</td>
+          <td>${timeStr}</td>
+        </tr>`;
+      });
+      tbody.innerHTML =
+        rows.join("") ||
+        '<tr><td colspan="4" style="text-align:center;color:var(--muted)">No data</td></tr>';
+      if (list.length > SHOW) {
+        tbody.innerHTML += `<tr><td colspan="4" style="text-align:center;color:var(--muted)">… +${list.length - SHOW} more (export JSON for full)</td></tr>`;
+      }
+    }
+
+    /* ========== API ========== */
+    async function apiPost(url, body, token) {
+      const headers = apiHeaders(token ? { Authorization: token } : {});
+      const res = await fetch(url, {
+        method: "POST",
+        headers,
+        body: JSON.stringify(body),
+        mode: "cors",
+      });
+      if (!res.ok) throw new Error("HTTP " + res.status);
+      return res.json();
+    }
+
+    async function doLogin(username, pwd, force = false) {
+      const now = Math.floor(Date.now() / 1000);
+      if (!force && loginDone && authToken && authTokenExp > now + 60) return true;
+
+      const body = {
+        username,
+        pwd,
+        phonetype: 1,
+        logintype: "mobile",
+        packId: "",
+        deviceId: randomHex(32),
+        pixelId: "",
+        fbcId: "",
+        fbc: "",
+        fbp: "",
+        adId: "",
+        language: LANGUAGE,
+        random: randomHex(32),
+        timestamp: now,
+      };
+      body.signature = signMd5(body);
+
+      const res = await apiPost(LOGIN_URL, body);
+      if (!res || res.code !== 0 || !res.data?.token) {
+        throw new Error(res?.msg || "Login failed");
+      }
+      const d = res.data;
+      authToken = (d.tokenHeader || "Bearer ") + d.token;
+      authTokenExp =
+        typeof d.expiresIn === "number" && d.expiresIn > now + 60
+          ? d.expiresIn
+          : now + 1800;
+      loginDone = true;
+      localStorage.setItem(
+        LS_TOKEN,
+        JSON.stringify({ token: authToken, exp: authTokenExp })
+      );
+      return true;
+    }
+
+    async function ensureLogin() {
+      const now = Math.floor(Date.now() / 1000);
+      if (loginDone && authToken && authTokenExp > now + 60) return true;
+      const creds = JSON.parse(localStorage.getItem(LS_CREDS) || "null");
+      if (!creds?.username || !creds?.pwd) throw new Error("No saved credentials — please login");
+      return doLogin(creds.username, creds.pwd, true);
+    }
+
+    async function fetchHistoryPage(pageNo, pageSize = PAGE_SIZE) {
+      await ensureLogin();
+      const body = {
+        pageSize,
+        pageNo,
+        typeId: TYPE_ID,
+        language: LANGUAGE,
+        random: randomHex(32),
+        timestamp: Math.floor(Date.now() / 1000),
+      };
+      body.signature = signMd5(body);
+      const res = await apiPost(HISTORY_URL, body, authToken);
+      if (res.code !== 0) throw new Error(res.msg || "History API error");
+      const data = res.data;
+      return data?.data?.gameslist || data?.gameslist || data?.list || data?.data || [];
+    }
+
+    function mergeRecords(list) {
+      const map = new Map(cached.map((r) => [String(r.issueNumber), r]));
+      let added = 0;
+      for (const raw of list) {
+        const item = formatItem(raw);
+        if (!item.issueNumber || item.number === "") continue;
+        if (!isValidPeriod(item.issueNumber)) continue;
+        const key = item.issueNumber;
+        if (!map.has(key)) added++;
+        map.set(key, item);
+      }
+      cached = Array.from(map.values()).sort((a, b) =>
+        String(b.issueNumber).localeCompare(String(a.issueNumber))
+      );
+      return added;
+    }
+
+    async function fetchOnce() {
+      if (fetchRunning) return;
+      fetchRunning = true;
+      stopFetch = false;
+      document.getElementById("fetchOnceBtn").disabled = true;
+      document.getElementById("fetchArchiveBtn").disabled = true;
+      try {
+        log("⚡ Fetching latest page…");
+        const list = await fetchHistoryPage(1, 100);
+        const added = mergeRecords(list);
+        saveData();
+        updateStats();
+        renderTable();
+        log(`✅ Latest: +${added} new (page has ${list.length}) · total ${cached.length}`);
+      } catch (e) {
+        log("❌ " + e.message);
+      } finally {
+        fetchRunning = false;
+        document.getElementById("fetchOnceBtn").disabled = false;
+        document.getElementById("fetchArchiveBtn").disabled = false;
+        document.getElementById("progressBar").style.width = "0%";
+      }
+    }
+
+    async function fetchArchive() {
+      if (fetchRunning) return;
+      fetchRunning = true;
+      stopFetch = false;
+      document.getElementById("fetchOnceBtn").disabled = true;
+      document.getElementById("fetchArchiveBtn").disabled = true;
+      document.getElementById("stopBtn").disabled = false;
+      const bar = document.getElementById("progressBar");
+      try {
+        log(`📥 Archive fetch started (target ~${TARGET_COUNT} records / ${TARGET_DAYS} days)…`);
+        let totalAdded = 0;
+        for (let page = 1; page <= MAX_PAGES; page++) {
+          if (stopFetch) {
+            log("⏹ Stopped by user");
+            break;
+          }
+          const list = await fetchHistoryPage(page, PAGE_SIZE);
+          if (!list.length) {
+            log(`page ${page}: empty — stop`);
+            break;
+          }
+          const added = mergeRecords(list);
+          totalAdded += added;
+          bar.style.width = Math.min(100, (page / MAX_PAGES) * 100) + "%";
+          log(`  page ${page} → +${added} (total ${cached.length})`);
+          if (added > 0) {
+            saveData();
+            updateStats();
+            renderTable();
+          }
+          if (cached.length >= TARGET_COUNT + PERIODS_PER_DAY) {
+            log("🎯 Target count reached");
+            break;
+          }
+          await new Promise((r) => setTimeout(r, 280));
+        }
+        saveData();
+        updateStats();
+        renderTable();
+        log(`✅ Archive done · +${totalAdded} this run · total ${cached.length}`);
+      } catch (e) {
+        log("❌ " + e.message);
+        saveData();
+        updateStats();
+        renderTable();
+      } finally {
+        fetchRunning = false;
+        stopFetch = false;
+        document.getElementById("fetchOnceBtn").disabled = false;
+        document.getElementById("fetchArchiveBtn").disabled = false;
+        document.getElementById("stopBtn").disabled = true;
+        bar.style.width = "0%";
+      }
+    }
+
+    /* ========== UI wiring ========== */
+    function showApp() {
+      document.getElementById("loginPage").classList.add("hidden");
+      document.getElementById("appPage").classList.remove("hidden");
+      loadData();
+      updateStats();
+      renderTable();
+    }
+
+    function showLogin() {
+      document.getElementById("appPage").classList.add("hidden");
+      document.getElementById("loginPage").classList.remove("hidden");
+      loginDone = false;
+      authToken = "";
+    }
+
+    document.getElementById("loginForm").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const username = document.getElementById("username").value.trim();
+      const pwd = document.getElementById("password").value;
+      const remember = document.getElementById("remember").checked;
+      const status = document.getElementById("loginStatus");
+      const btn = document.getElementById("loginBtn");
+      status.textContent = "Logging in…";
+      status.className = "login-status";
+      btn.disabled = true;
+      try {
+        await doLogin(username, pwd, true);
+        if (remember) {
+          localStorage.setItem(LS_CREDS, JSON.stringify({ username, pwd }));
+        } else {
+          localStorage.removeItem(LS_CREDS);
+        }
+        status.textContent = "✅ Login success — starting 15-day archive…";
+        status.className = "login-status ok";
+        setTimeout(() => {
+          showApp();
+          fetchArchive();
+        }, 400);
+      } catch (err) {
+        status.textContent = "❌ " + err.message;
+        status.className = "login-status err";
+      } finally {
+        btn.disabled = false;
+      }
+    });
+
+    document.getElementById("logoutBtn").addEventListener("click", () => {
+      localStorage.removeItem(LS_TOKEN);
+      // keep creds for convenience unless user clears
+      showLogin();
+    });
+
+    document.getElementById("fetchOnceBtn").addEventListener("click", fetchOnce);
+    document.getElementById("fetchArchiveBtn").addEventListener("click", fetchArchive);
+    document.getElementById("stopBtn").addEventListener("click", () => {
+      stopFetch = true;
+      log("⏹ Stop requested…");
+    });
+    document.getElementById("clearBtn").addEventListener("click", () => {
+      if (!confirm("Clear all cached records from localStorage?")) return;
+      cached = [];
+      localStorage.removeItem(LS_DATA);
+      updateStats();
+      renderTable();
+      log("🗑 Local data cleared");
+    });
+    document.getElementById("exportBtn").addEventListener("click", () => {
+      const blob = new Blob([JSON.stringify(cached, null, 2)], { type: "application/json" });
+      const a = document.createElement("a");
+      a.href = URL.createObjectURL(blob);
+      a.download = `trx_data_${new Date().toISOString().slice(0, 10)}.json`;
+      a.click();
+      URL.revokeObjectURL(a.href);
+      log("💾 Exported " + cached.length + " records");
+    });
+
+    document.getElementById("filterApply").addEventListener("click", () => {
+      renderTable(
+        document.getElementById("filterIssue").value,
+        document.getElementById("filterHash").value
+      );
+    });
+    document.getElementById("filterClear").addEventListener("click", () => {
+      document.getElementById("filterIssue").value = "";
+      document.getElementById("filterHash").value = "";
+      renderTable();
+    });
+
+    /* ========== Boot: auto login if saved ========== */
+    (async function boot() {
+      loadData();
+      const creds = JSON.parse(localStorage.getItem(LS_CREDS) || "null");
+      const tok = JSON.parse(localStorage.getItem(LS_TOKEN) || "null");
+      if (tok?.token && tok.exp > Math.floor(Date.now() / 1000) + 30) {
+        authToken = tok.token;
+        authTokenExp = tok.exp;
+        loginDone = true;
+      }
+      if (creds?.username && creds?.pwd) {
+        document.getElementById("username").value = creds.username;
+        document.getElementById("password").value = creds.pwd;
+        try {
+          await doLogin(creds.username, creds.pwd, !loginDone);
+          showApp();
+          log("🔐 Auto-login OK · cached " + cached.length + " records");
+          fetchArchive();
+        } catch (e) {
+          log("Auto-login failed: " + e.message);
+          showLogin();
+        }
+      } else {
+        showLogin();
+      }
+    })();
+  </script>
+</body>
+</html>
