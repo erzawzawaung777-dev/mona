@@ -235,19 +235,6 @@
     .badge-red { background: #7f1d1d; color: #fecaca; }
     .badge-green { background: #14532d; color: #bbf7d0; }
     .badge-violet { background: #4c1d95; color: #ddd6fe; }
-    .filter-row {
-      display: flex;
-      flex-wrap: wrap;
-      gap: 8px;
-      align-items: center;
-      padding: 0 16px 12px;
-    }
-    .filter-row input {
-      width: 140px;
-      margin: 0;
-      padding: 8px 10px;
-      font-size: .85rem;
-    }
     footer {
       text-align: center;
       padding: 20px;
@@ -294,7 +281,6 @@
       <button class="btn btn-ghost btn-sm" id="stopBtn" disabled>⏹ Stop</button>
       <button class="btn btn-ghost btn-sm" id="clearBtn">🗑 Clear Local Data</button>
       <button class="btn btn-ghost btn-sm" id="exportBtn">💾 Export PDF</button>
-      <button class="btn btn-primary btn-sm" id="predictBtn">🔮 Predict Next</button>
     </div>
 
     <div class="stat-bar">
@@ -342,13 +328,6 @@
       <div class="panel-head">
         <h2>📋 Data Records</h2>
         <span style="color:var(--muted);font-size:.85rem">Hash = blockID last 5 · Circle: odd green / even red</span>
-      </div>
-      <div class="filter-row">
-        <input type="text" id="filterIssue" placeholder="Filter issue…" />
-        <input type="text" id="filterHash" placeholder="Filter hash5…" />
-        <button class="btn btn-ghost btn-sm" id="filterApply">Filter</button>
-        <button class="btn btn-ghost btn-sm" id="filterClear">Clear</button>
-        <span style="color:var(--muted);font-size:.85rem" id="filterInfo"></span>
       </div>
       <div class="table-wrap">
         <table>
@@ -593,22 +572,9 @@
         (loginDone ? "✅ Logged in" : "❌") + " · " + cached.length + " records";
     }
 
-    function renderTable(filterIssue = "", filterHash = "") {
+    function renderTable() {
       const tbody = document.getElementById("dataBody");
-      let list = cached;
-      const fi = filterIssue.trim().toLowerCase();
-      const fh = filterHash.trim().toLowerCase();
-      if (fi || fh) {
-        list = cached.filter((r) => {
-          if (fi && !String(r.issueNumber).toLowerCase().includes(fi)) return false;
-          if (fh && !hashLast5(r.blockID).toLowerCase().includes(fh)) return false;
-          return true;
-        });
-      }
-      document.getElementById("filterInfo").textContent =
-        list.length === cached.length
-          ? `Showing all ${list.length}`
-          : `Showing ${list.length} / ${cached.length}`;
+      const list = cached;
 
       // Limit DOM size: show newest 500 only for speed
       const SHOW = 500;
@@ -1174,22 +1140,6 @@
         log("❌ PDF export failed: " + e.message);
         console.error(e);
       }
-    });
-
-    document.getElementById("predictBtn").addEventListener("click", () => {
-      runPrediction();
-    });
-
-    document.getElementById("filterApply").addEventListener("click", () => {
-      renderTable(
-        document.getElementById("filterIssue").value,
-        document.getElementById("filterHash").value
-      );
-    });
-    document.getElementById("filterClear").addEventListener("click", () => {
-      document.getElementById("filterIssue").value = "";
-      document.getElementById("filterHash").value = "";
-      renderTable();
     });
 
     /* ========== Boot: auto login if saved ========== */
