@@ -872,18 +872,23 @@
       }
       try {
         if (!silent) log("⚡ Fetching latest page…");
+        const prevLatest = cached.length ? cached[0].issueNumber : null;
         const list = await fetchHistoryPage(1, 100);
         const added = mergeRecords(list);
-        if (added > 0 || !silent) {
-          saveData();
-          updateStats();
-          renderTable();
-          runPrediction();
-        }
+        const newLatest = cached.length ? cached[0].issueNumber : null;
+        const latestChanged = prevLatest !== newLatest;
+
+        // Always refresh UI + Prediction after API response
+        // so Next Prediction updates the moment new last result arrives
+        saveData();
+        updateStats();
+        renderTable();
+        runPrediction();
+
         if (!silent) {
           log(`✅ Latest: +${added} new (page has ${list.length}) · total ${cached.length}`);
-        } else if (added > 0) {
-          log(`🔄 Auto: +${added} new · total ${cached.length}`);
+        } else if (added > 0 || latestChanged) {
+          log(`🔄 Auto: +${added} new · latest=${newLatest} · total ${cached.length}`);
         }
       } catch (e) {
         log("❌ " + e.message);
@@ -1042,104 +1047,127 @@
     });
     document.getElementById("exportBtn").addEventListener("click", () => {
       if (!cached.length) {
-        log("⚠️ No data to export");
+        alert("Export လုပ်ရန် Data မရှိပါ");
         return;
       }
-      try {
-        const { jsPDF } = window.jspdf;
-        const doc = new jsPDF({ orientation: "portrait", unit: "mm", format: "a4" });
-        const pageWidth = doc.internal.pageSize.getWidth();
-        const margin = 10;
-
-        // Title
-        doc.setFontSize(14);
-        doc.setFont(undefined, "bold");
-        doc.text("TRX Data Collector — Export", pageWidth / 2, 12, { align: "center" });
-        doc.setFontSize(9);
-        doc.setFont(undefined, "normal");
-        doc.setTextColor(100);
-        const nowStr = new Date().toLocaleString();
-        doc.text(`Total records: ${cached.length}  ·  Exported: ${nowStr}`, pageWidth / 2, 18, { align: "center" });
-        doc.setTextColor(0);
-
-        // Build table body matching the list view
-        const head = [["#", "Issue", "Result", "B/S", "Hash (last 5)", "Time"]];
-        const body = cached.map((r, idx) => {
-          const num = parseInt(r.number, 10);
-          const isBig = !isNaN(num) && num >= 5;
-          const bs = isNaN(num) ? "?" : isBig ? "B" : "S";
-          let timeStr = r.blockTime || "—";
-          if (timeStr !== "—") {
-            timeStr = String(timeStr).replace(/\b20(\d{2})\b/g, "$1");
-          }
-          return [
-            String(idx + 1),
-            String(r.issueNumber),
-            isNaN(num) ? "?" : String(num),
-            bs,
-            hashLast5(r.blockID),
-            timeStr,
-          ];
-        });
-
-        doc.autoTable({
-          head,
-          body,
-          startY: 22,
-          margin: { left: margin, right: margin },
-          styles: {
-            fontSize: 7,
-            cellPadding: 1.5,
-            overflow: "linebreak",
-            halign: "center",
-            valign: "middle",
-          },
-          headStyles: {
-            fillColor: [30, 41, 59],
-            textColor: 230,
-            fontStyle: "bold",
-            fontSize: 8,
-          },
-          alternateRowStyles: { fillColor: [245, 247, 250] },
-          columnStyles: {
-            0: { cellWidth: 12 },   // #
-            1: { cellWidth: 38, halign: "left" }, // Issue
-            2: { cellWidth: 16 },   // Result
-            3: { cellWidth: 12 },   // B/S
-            4: { cellWidth: 28 },   // Hash
-            5: { cellWidth: "auto", halign: "left" }, // Time
-          },
-          didParseCell: function (data) {
-            // Color B/S
-            if (data.section === "body" && data.column.index === 3) {
-              if (data.cell.raw === "B") {
-                data.cell.styles.textColor = [217, 119, 6]; // amber
-                data.cell.styles.fontStyle = "bold";
-              } else if (data.cell.raw === "S") {
-                data.cell.styles.textColor = [37, 99, 235]; // blue
-                data.cell.styles.fontStyle = "bold";
-              }
-            }
-            // Color Result number (odd green / even red / 0&5 violet)
-            if (data.section === "body" && data.column.index === 2) {
-              const n = parseInt(data.cell.raw, 10);
-              if (!isNaN(n)) {
-                if (n === 0 || n === 5) data.cell.styles.textColor = [124, 58, 237]; // violet
-                else if (n % 2 === 0) data.cell.styles.textColor = [220, 38, 38]; // red
-                else data.cell.styles.textColor = [22, 163, 74]; // green
-                data.cell.styles.fontStyle = "bold";
-              }
-            }
-          },
-        });
-
-        const fileName = `trx_data_${new Date().toISOString().slice(0, 10)}.pdf`;
-        doc.save(fileName);
-        log("💾 Exported PDF · " + cached.length + " records → " + fileName);
-      } catch (e) {
-        log("❌ PDF export failed: " + e.message);
-        console.error(e);
+      if (!window.jspdf || !window.jspdf.jsPDF) {
+        alert("PDF library မတင်ရသေးပါ။ Internet ချိတ်ဆက်ပြီး Page ကို Refresh လုပ်ပါ။");
+        return;
       }
+      const btn = document.getElementById("exportBtn");
+      btn.disabled = true;
+      btn.textContent = "⏳ PDF ပြုလုပ်နေ…";
+
+      // Yield to UI so button text updates, then build PDF
+      setTimeout(() => {
+        try {
+          const { jsPDF } = window.jspdf;
+          const doc = new jsPDF({ orientation: "portrait", unit: "mm", format: "a4" });
+          const pageWidth = doc.internal.pageSize.getWidth();
+          const margin = 10;
+
+          // Cap rows — too many rows freezes browser
+          const MAX_PDF_ROWS = 2000;
+          const exportList = cached.slice(0, MAX_PDF_ROWS);
+
+          // Title
+          doc.setFontSize(14);
+          doc.setFont("helvetica", "bold");
+          doc.text("TRX Data Collector — Export", pageWidth / 2, 12, { align: "center" });
+          doc.setFontSize(9);
+          doc.setFont("helvetica", "normal");
+          doc.setTextColor(100);
+          const nowStr = new Date().toLocaleString();
+          const note = exportList.length < cached.length
+            ? `Showing newest ${exportList.length} of ${cached.length}`
+            : `Total: ${cached.length}`;
+          doc.text(`${note}  ·  ${nowStr}`, pageWidth / 2, 18, { align: "center" });
+          doc.setTextColor(0);
+
+          const head = [["#", "Issue", "Result", "B/S", "Hash5", "Time"]];
+          const body = exportList.map((r, idx) => {
+            const num = parseInt(r.number, 10);
+            const isBig = !isNaN(num) && num >= 5;
+            const bs = isNaN(num) ? "?" : isBig ? "B" : "S";
+            let timeStr = r.blockTime || "—";
+            if (timeStr !== "—") {
+              timeStr = String(timeStr).replace(/\b20(\d{2})\b/g, "$1");
+            }
+            return [
+              String(idx + 1),
+              String(r.issueNumber),
+              isNaN(num) ? "?" : String(num),
+              bs,
+              hashLast5(r.blockID),
+              timeStr,
+            ];
+          });
+
+          doc.autoTable({
+            head,
+            body,
+            startY: 22,
+            margin: { left: margin, right: margin },
+            styles: {
+              fontSize: 7,
+              cellPadding: 1.2,
+              overflow: "linebreak",
+              halign: "center",
+              valign: "middle",
+              font: "helvetica",
+            },
+            headStyles: {
+              fillColor: [30, 41, 59],
+              textColor: 230,
+              fontStyle: "bold",
+              fontSize: 8,
+            },
+            alternateRowStyles: { fillColor: [245, 247, 250] },
+            columnStyles: {
+              0: { cellWidth: 12 },
+              1: { cellWidth: 38, halign: "left" },
+              2: { cellWidth: 16 },
+              3: { cellWidth: 12 },
+              4: { cellWidth: 26 },
+              5: { cellWidth: "auto", halign: "left" },
+            },
+            didParseCell: function (data) {
+              if (data.section === "body" && data.column.index === 3) {
+                if (data.cell.raw === "B") {
+                  data.cell.styles.textColor = [217, 119, 6];
+                  data.cell.styles.fontStyle = "bold";
+                } else if (data.cell.raw === "S") {
+                  data.cell.styles.textColor = [37, 99, 235];
+                  data.cell.styles.fontStyle = "bold";
+                }
+              }
+              if (data.section === "body" && data.column.index === 2) {
+                const n = parseInt(data.cell.raw, 10);
+                if (!isNaN(n)) {
+                  if (n === 0 || n === 5) data.cell.styles.textColor = [124, 58, 237];
+                  else if (n % 2 === 0) data.cell.styles.textColor = [220, 38, 38];
+                  else data.cell.styles.textColor = [22, 163, 74];
+                  data.cell.styles.fontStyle = "bold";
+                }
+              }
+            },
+          });
+
+          const fileName = `trx_data_${new Date().toISOString().slice(0, 10)}.pdf`;
+          doc.save(fileName);
+          log("💾 Exported PDF · " + exportList.length + " rows → " + fileName);
+          if (exportList.length < cached.length) {
+            alert(`PDF ထုတ်ပြီးပါပြီ\n(နောက်ဆုံး ${exportList.length} ခုသာ — စုစုပေါင်း ${cached.length})`);
+          }
+        } catch (e) {
+          log("❌ PDF export failed: " + e.message);
+          console.error(e);
+          alert("PDF Export မအောင်မြင်ပါ:\n" + (e.message || e));
+        } finally {
+          btn.disabled = false;
+          btn.textContent = "💾 Export PDF";
+        }
+      }, 50);
     });
 
     /* ========== Boot: auto login if saved ========== */
