@@ -235,32 +235,6 @@
     .badge-red { background: #7f1d1d; color: #fecaca; }
     .badge-green { background: #14532d; color: #bbf7d0; }
     .badge-violet { background: #4c1d95; color: #ddd6fe; }
-    .log-box {
-      margin: 0 20px;
-      padding: 12px 14px;
-      background: #0d1219;
-      border: 1px solid var(--border);
-      border-radius: 10px;
-      font-family: ui-monospace, monospace;
-      font-size: .8rem;
-      color: var(--muted);
-      max-height: 160px;
-      overflow-y: auto;
-      white-space: pre-wrap;
-    }
-    .progress {
-      height: 4px;
-      background: var(--border);
-      border-radius: 2px;
-      overflow: hidden;
-      margin: 0 20px 12px;
-    }
-    .progress > div {
-      height: 100%;
-      background: var(--accent);
-      width: 0%;
-      transition: width .2s;
-    }
     .filter-row {
       display: flex;
       flex-wrap: wrap;
@@ -319,10 +293,9 @@
       <button class="btn btn-primary btn-sm" id="fetchArchiveBtn">📥 Fetch Archive (15 days)</button>
       <button class="btn btn-ghost btn-sm" id="stopBtn" disabled>⏹ Stop</button>
       <button class="btn btn-ghost btn-sm" id="clearBtn">🗑 Clear Local Data</button>
-      <button class="btn btn-ghost btn-sm" id="exportBtn">💾 Export JSON</button>
+      <button class="btn btn-ghost btn-sm" id="exportBtn">💾 Export PDF</button>
+      <button class="btn btn-primary btn-sm" id="predictBtn">🔮 Predict Next</button>
     </div>
-
-    <div class="progress"><div id="progressBar"></div></div>
 
     <div class="stat-bar">
       <span>📦 Total: <strong id="statTotal">0</strong></span>
@@ -332,7 +305,38 @@
       <span>🔐 Token: <strong id="statToken">—</strong></span>
     </div>
 
-    <div class="log-box" id="logBox">Ready.</div>
+    <!-- Prediction Panel -->
+    <div class="panel" style="margin-top:16px" id="predictPanel">
+      <div class="panel-head">
+        <h2>🔮 Hash Prediction (Next Round)</h2>
+        <span style="color:var(--muted);font-size:.85rem">Latest hash5 → search history → next result after matches</span>
+      </div>
+      <div style="padding:14px 16px">
+        <div id="predictSummary" style="margin-bottom:12px;font-size:.95rem;color:var(--muted)">
+          နောက်ဆုံး Result ရဲ့ Hash5 ကို သုံးပြီး သမိုင်း Data ထဲက တူညီတဲ့ Hash တွေရှာ၊ အဲဒီ့နောက်ပွဲမှာ ဘာထွက်ခဲ့လဲ စုစည်းပြီး Prediction ပေးပါမယ်။
+        </div>
+        <div id="predictStats" style="display:flex;flex-wrap:wrap;gap:12px;margin-bottom:14px"></div>
+        <div class="table-wrap" style="max-height:280px">
+          <table>
+            <thead>
+              <tr>
+                <th>#</th>
+                <th>Match Issue</th>
+                <th>Match Hash5</th>
+                <th>Match Result</th>
+                <th>→ Next Issue</th>
+                <th>Next Result</th>
+                <th>Next B/S</th>
+                <th>Next Time</th>
+              </tr>
+            </thead>
+            <tbody id="predictBody">
+              <tr><td colspan="8" style="text-align:center;color:var(--muted)">Predict ခလုတ်ကို နှိပ်ပါ</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </div>
 
     <div class="panel" style="margin-top:16px">
       <div class="panel-head">
@@ -363,6 +367,10 @@
 
     <footer>Data stored in browser localStorage · Same logic as aa.js · TYPE_ID=13 (TRX)</footer>
   </div>
+
+  <!-- jsPDF + AutoTable for PDF export -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.8.2/jspdf.plugin.autotable.min.js"></script>
 
   <script>
     /* ========== Config (from aa.js) ========== */
@@ -499,12 +507,13 @@
     let cached = []; // array of records
     let stopFetch = false;
     let fetchRunning = false;
+    let autoPollTimer = null;
+    const AUTO_POLL_MS = 1000; // 1 second
 
     /* ========== Helpers ========== */
     function log(msg) {
-      const el = document.getElementById("logBox");
-      const t = new Date().toLocaleTimeString();
-      el.textContent = `[${t}] ${msg}\n` + el.textContent;
+      // silent UI — only console
+      console.log(`[${new Date().toLocaleTimeString()}] ${msg}`);
     }
 
     function isValidPeriod(issueNumber) {
@@ -643,8 +652,153 @@
         rows.join("") ||
         '<tr><td colspan="4" style="text-align:center;color:var(--muted)">No data</td></tr>';
       if (list.length > SHOW) {
-        tbody.innerHTML += `<tr><td colspan="4" style="text-align:center;color:var(--muted)">… +${list.length - SHOW} more (export JSON for full)</td></tr>`;
+        tbody.innerHTML += `<tr><td colspan="4" style="text-align:center;color:var(--muted)">… +${list.length - SHOW} more (export PDF for full)</td></tr>`;
       }
+    }
+
+    /* ========== Prediction ========== */
+    function runPrediction() {
+      const summaryEl = document.getElementById("predictSummary");
+      const statsEl = document.getElementById("predictStats");
+      const bodyEl = document.getElementById("predictBody");
+
+      if (cached.length < 2) {
+        summaryEl.innerHTML = "⚠️ Data မလုံလောက်ပါ (အနည်းဆုံး 2 records လိုအပ်သည်)";
+        statsEl.innerHTML = "";
+        bodyEl.innerHTML = '<tr><td colspan="8" style="text-align:center;color:var(--muted)">Data မလုံလောက်</td></tr>';
+        return;
+      }
+
+      // Latest result (newest first)
+      const latest = cached[0];
+      const targetHash5 = hashLast5(latest.blockID);
+      if (!targetHash5 || targetHash5 === "—") {
+        summaryEl.innerHTML = "⚠️ နောက်ဆုံး Result မှာ Hash မရှိပါ";
+        statsEl.innerHTML = "";
+        bodyEl.innerHTML = '<tr><td colspan="8" style="text-align:center;color:var(--muted)">Hash မရှိ</td></tr>';
+        return;
+      }
+
+      // Find all past matches of this hash5 (skip the latest itself)
+      // cached is newest → oldest. For a match at index i (>0), the NEXT result after that match is cached[i-1]
+      const matches = [];
+      for (let i = 1; i < cached.length; i++) {
+        const r = cached[i];
+        if (hashLast5(r.blockID) === targetHash5) {
+          // next result after this past occurrence = the one that is newer = index i-1
+          const next = cached[i - 1];
+          if (next) {
+            const nextNum = parseInt(next.number, 10);
+            const isBig = !isNaN(nextNum) && nextNum >= 5;
+            const bs = isNaN(nextNum) ? "?" : isBig ? "B" : "S";
+            matches.push({
+              match: r,
+              next: next,
+              nextNum,
+              bs,
+            });
+          }
+        }
+      }
+
+      if (matches.length === 0) {
+        summaryEl.innerHTML = `🔍 Latest Hash5 = <strong class="hash5">${targetHash5}</strong> (Issue ${latest.issueNumber}) · သမိုင်းထဲမှာ တူညီတဲ့ Hash မတွေ့ပါ`;
+        statsEl.innerHTML = "";
+        bodyEl.innerHTML = '<tr><td colspan="8" style="text-align:center;color:var(--muted)">Match မတွေ့ပါ</td></tr>';
+        log(`🔮 Predict: hash5=${targetHash5} → no historical matches`);
+        return;
+      }
+
+      // Statistics
+      let bigCount = 0, smallCount = 0;
+      const numFreq = {};
+      for (const m of matches) {
+        if (m.bs === "B") bigCount++;
+        else if (m.bs === "S") smallCount++;
+        if (!isNaN(m.nextNum)) {
+          numFreq[m.nextNum] = (numFreq[m.nextNum] || 0) + 1;
+        }
+      }
+      const total = matches.length;
+      const bigPct = ((bigCount / total) * 100).toFixed(1);
+      const smallPct = ((smallCount / total) * 100).toFixed(1);
+
+      // Most frequent next numbers
+      const sortedNums = Object.entries(numFreq).sort((a, b) => b[1] - a[1]);
+      const topNums = sortedNums.slice(0, 5).map(([n, c]) => `${n}(${c})`).join(", ");
+
+      // Prediction decision
+      let predBS = "—";
+      let predColor = "var(--muted)";
+      let confidence = "";
+      if (bigCount > smallCount) {
+        predBS = "B (Big)";
+        predColor = "#f59e0b";
+        confidence = `Big အသာ (${bigPct}%)`;
+      } else if (smallCount > bigCount) {
+        predBS = "S (Small)";
+        predColor = "#60a5fa";
+        confidence = `Small အသာ (${smallPct}%)`;
+      } else {
+        predBS = "B / S တူညီ";
+        confidence = "50-50";
+      }
+
+      // Most likely number
+      let predNum = sortedNums.length ? sortedNums[0][0] : "?";
+
+      summaryEl.innerHTML = `
+        🔍 Latest: Issue <code>${latest.issueNumber}</code> · Hash5 = <strong class="hash5">${targetHash5}</strong> · Result = ${latest.number}<br>
+        📊 သမိုင်း Match: <strong>${total}</strong> ခု တွေ့ရှိ · နောက်ပွဲ Prediction →
+        <span style="font-size:1.15rem;font-weight:700;color:${predColor}">${predBS}</span>
+        &nbsp;|&nbsp; Likely Number: <strong style="color:#a78bfa">${predNum}</strong>
+        &nbsp;(${confidence})
+      `;
+
+      statsEl.innerHTML = `
+        <span class="badge badge-green" style="font-size:.85rem">Big: ${bigCount} (${bigPct}%)</span>
+        <span class="badge badge-red" style="font-size:.85rem">Small: ${smallCount} (${smallPct}%)</span>
+        <span class="badge badge-violet" style="font-size:.85rem">Top Next Numbers: ${topNums || "—"}</span>
+      `;
+
+      // Table rows (show newest matches first)
+      const rows = matches.map((m, idx) => {
+        const matchNum = parseInt(m.match.number, 10);
+        let matchCircle = "green";
+        if (!isNaN(matchNum)) {
+          if (matchNum === 0 || matchNum === 5) matchCircle = "violet";
+          else if (matchNum % 2 === 0) matchCircle = "red";
+        }
+        let nextCircle = "green";
+        if (!isNaN(m.nextNum)) {
+          if (m.nextNum === 0 || m.nextNum === 5) nextCircle = "violet";
+          else if (m.nextNum % 2 === 0) nextCircle = "red";
+        }
+        let nextTime = m.next.blockTime || "—";
+        if (nextTime !== "—") nextTime = String(nextTime).replace(/\b20(\d{2})\b/g, "$1");
+
+        return `<tr>
+          <td>${idx + 1}</td>
+          <td><code>${m.match.issueNumber}</code></td>
+          <td class="hash5">${targetHash5}</td>
+          <td>
+            <div class="result-cell">
+              <span class="result-circle ${matchCircle}">${isNaN(matchNum) ? "?" : matchNum}</span>
+            </div>
+          </td>
+          <td><code>${m.next.issueNumber}</code></td>
+          <td>
+            <div class="result-cell">
+              <span class="result-circle ${nextCircle}">${isNaN(m.nextNum) ? "?" : m.nextNum}</span>
+            </div>
+          </td>
+          <td><span class="bs-label ${m.bs}">${m.bs}</span></td>
+          <td>${nextTime}</td>
+        </tr>`;
+      });
+
+      bodyEl.innerHTML = rows.join("") || '<tr><td colspan="8" style="text-align:center;color:var(--muted)">—</td></tr>';
+      log(`🔮 Predict: hash5=${targetHash5} → ${total} matches · Big ${bigCount} / Small ${smallCount} → ${predBS}`);
     }
 
     /* ========== API ========== */
@@ -742,38 +896,67 @@
       return added;
     }
 
-    async function fetchOnce() {
+    async function fetchOnce(silent = false) {
       if (fetchRunning) return;
       fetchRunning = true;
       stopFetch = false;
-      document.getElementById("fetchOnceBtn").disabled = true;
-      document.getElementById("fetchArchiveBtn").disabled = true;
+      if (!silent) {
+        document.getElementById("fetchOnceBtn").disabled = true;
+        document.getElementById("fetchArchiveBtn").disabled = true;
+      }
       try {
-        log("⚡ Fetching latest page…");
+        if (!silent) log("⚡ Fetching latest page…");
         const list = await fetchHistoryPage(1, 100);
         const added = mergeRecords(list);
-        saveData();
-        updateStats();
-        renderTable();
-        log(`✅ Latest: +${added} new (page has ${list.length}) · total ${cached.length}`);
+        if (added > 0 || !silent) {
+          saveData();
+          updateStats();
+          renderTable();
+          runPrediction();
+        }
+        if (!silent) {
+          log(`✅ Latest: +${added} new (page has ${list.length}) · total ${cached.length}`);
+        } else if (added > 0) {
+          log(`🔄 Auto: +${added} new · total ${cached.length}`);
+        }
       } catch (e) {
         log("❌ " + e.message);
       } finally {
         fetchRunning = false;
-        document.getElementById("fetchOnceBtn").disabled = false;
-        document.getElementById("fetchArchiveBtn").disabled = false;
-        document.getElementById("progressBar").style.width = "0%";
+        if (!silent) {
+          document.getElementById("fetchOnceBtn").disabled = false;
+          document.getElementById("fetchArchiveBtn").disabled = false;
+        }
+      }
+    }
+
+    function startAutoPoll() {
+      if (autoPollTimer) return;
+      autoPollTimer = setInterval(() => {
+        if (loginDone && !fetchRunning) {
+          fetchOnce(true); // silent mode
+        }
+      }, AUTO_POLL_MS);
+      log("🔄 Auto-refresh started (every 1s)");
+    }
+
+    function stopAutoPoll() {
+      if (autoPollTimer) {
+        clearInterval(autoPollTimer);
+        autoPollTimer = null;
+        log("⏹ Auto-refresh stopped");
       }
     }
 
     async function fetchArchive() {
       if (fetchRunning) return;
+      const wasAuto = !!autoPollTimer;
+      stopAutoPoll(); // pause auto while archiving
       fetchRunning = true;
       stopFetch = false;
       document.getElementById("fetchOnceBtn").disabled = true;
       document.getElementById("fetchArchiveBtn").disabled = true;
       document.getElementById("stopBtn").disabled = false;
-      const bar = document.getElementById("progressBar");
       try {
         log(`📥 Archive fetch started (target ~${TARGET_COUNT} records / ${TARGET_DAYS} days)…`);
         let totalAdded = 0;
@@ -789,7 +972,6 @@
           }
           const added = mergeRecords(list);
           totalAdded += added;
-          bar.style.width = Math.min(100, (page / MAX_PAGES) * 100) + "%";
           log(`  page ${page} → +${added} (total ${cached.length})`);
           if (added > 0) {
             saveData();
@@ -806,6 +988,7 @@
         updateStats();
         renderTable();
         log(`✅ Archive done · +${totalAdded} this run · total ${cached.length}`);
+        runPrediction();
       } catch (e) {
         log("❌ " + e.message);
         saveData();
@@ -817,7 +1000,7 @@
         document.getElementById("fetchOnceBtn").disabled = false;
         document.getElementById("fetchArchiveBtn").disabled = false;
         document.getElementById("stopBtn").disabled = true;
-        bar.style.width = "0%";
+        if (wasAuto) startAutoPoll(); // resume auto if it was on
       }
     }
 
@@ -828,6 +1011,8 @@
       loadData();
       updateStats();
       renderTable();
+      // Auto start 1s polling
+      startAutoPoll();
     }
 
     function showLogin() {
@@ -835,6 +1020,7 @@
       document.getElementById("loginPage").classList.remove("hidden");
       loginDone = false;
       authToken = "";
+      stopAutoPoll();
     }
 
     document.getElementById("loginForm").addEventListener("submit", async (e) => {
@@ -874,7 +1060,7 @@
       showLogin();
     });
 
-    document.getElementById("fetchOnceBtn").addEventListener("click", fetchOnce);
+    document.getElementById("fetchOnceBtn").addEventListener("click", () => fetchOnce(false));
     document.getElementById("fetchArchiveBtn").addEventListener("click", fetchArchive);
     document.getElementById("stopBtn").addEventListener("click", () => {
       stopFetch = true;
@@ -889,13 +1075,109 @@
       log("🗑 Local data cleared");
     });
     document.getElementById("exportBtn").addEventListener("click", () => {
-      const blob = new Blob([JSON.stringify(cached, null, 2)], { type: "application/json" });
-      const a = document.createElement("a");
-      a.href = URL.createObjectURL(blob);
-      a.download = `trx_data_${new Date().toISOString().slice(0, 10)}.json`;
-      a.click();
-      URL.revokeObjectURL(a.href);
-      log("💾 Exported " + cached.length + " records");
+      if (!cached.length) {
+        log("⚠️ No data to export");
+        return;
+      }
+      try {
+        const { jsPDF } = window.jspdf;
+        const doc = new jsPDF({ orientation: "portrait", unit: "mm", format: "a4" });
+        const pageWidth = doc.internal.pageSize.getWidth();
+        const margin = 10;
+
+        // Title
+        doc.setFontSize(14);
+        doc.setFont(undefined, "bold");
+        doc.text("TRX Data Collector — Export", pageWidth / 2, 12, { align: "center" });
+        doc.setFontSize(9);
+        doc.setFont(undefined, "normal");
+        doc.setTextColor(100);
+        const nowStr = new Date().toLocaleString();
+        doc.text(`Total records: ${cached.length}  ·  Exported: ${nowStr}`, pageWidth / 2, 18, { align: "center" });
+        doc.setTextColor(0);
+
+        // Build table body matching the list view
+        const head = [["#", "Issue", "Result", "B/S", "Hash (last 5)", "Time"]];
+        const body = cached.map((r, idx) => {
+          const num = parseInt(r.number, 10);
+          const isBig = !isNaN(num) && num >= 5;
+          const bs = isNaN(num) ? "?" : isBig ? "B" : "S";
+          let timeStr = r.blockTime || "—";
+          if (timeStr !== "—") {
+            timeStr = String(timeStr).replace(/\b20(\d{2})\b/g, "$1");
+          }
+          return [
+            String(idx + 1),
+            String(r.issueNumber),
+            isNaN(num) ? "?" : String(num),
+            bs,
+            hashLast5(r.blockID),
+            timeStr,
+          ];
+        });
+
+        doc.autoTable({
+          head,
+          body,
+          startY: 22,
+          margin: { left: margin, right: margin },
+          styles: {
+            fontSize: 7,
+            cellPadding: 1.5,
+            overflow: "linebreak",
+            halign: "center",
+            valign: "middle",
+          },
+          headStyles: {
+            fillColor: [30, 41, 59],
+            textColor: 230,
+            fontStyle: "bold",
+            fontSize: 8,
+          },
+          alternateRowStyles: { fillColor: [245, 247, 250] },
+          columnStyles: {
+            0: { cellWidth: 12 },   // #
+            1: { cellWidth: 38, halign: "left" }, // Issue
+            2: { cellWidth: 16 },   // Result
+            3: { cellWidth: 12 },   // B/S
+            4: { cellWidth: 28 },   // Hash
+            5: { cellWidth: "auto", halign: "left" }, // Time
+          },
+          didParseCell: function (data) {
+            // Color B/S
+            if (data.section === "body" && data.column.index === 3) {
+              if (data.cell.raw === "B") {
+                data.cell.styles.textColor = [217, 119, 6]; // amber
+                data.cell.styles.fontStyle = "bold";
+              } else if (data.cell.raw === "S") {
+                data.cell.styles.textColor = [37, 99, 235]; // blue
+                data.cell.styles.fontStyle = "bold";
+              }
+            }
+            // Color Result number (odd green / even red / 0&5 violet)
+            if (data.section === "body" && data.column.index === 2) {
+              const n = parseInt(data.cell.raw, 10);
+              if (!isNaN(n)) {
+                if (n === 0 || n === 5) data.cell.styles.textColor = [124, 58, 237]; // violet
+                else if (n % 2 === 0) data.cell.styles.textColor = [220, 38, 38]; // red
+                else data.cell.styles.textColor = [22, 163, 74]; // green
+                data.cell.styles.fontStyle = "bold";
+              }
+            }
+          },
+        });
+
+        const fileName = `trx_data_${new Date().toISOString().slice(0, 10)}.pdf`;
+        doc.save(fileName);
+        log("💾 Exported PDF · " + cached.length + " records → " + fileName);
+      } catch (e) {
+        log("❌ PDF export failed: " + e.message);
+        console.error(e);
+      }
+    });
+
+    document.getElementById("predictBtn").addEventListener("click", () => {
+      runPrediction();
     });
 
     document.getElementById("filterApply").addEventListener("click", () => {
